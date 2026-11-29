@@ -1,8 +1,12 @@
 
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/supabase_config.dart';
+import 'providers/kos_provider.dart';
+import 'repositories/kos_repository.dart';
+import 'screens/kos_list_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -12,16 +16,34 @@ Future<void> main() async {
       url: SupabaseConfig.url,
       publishableKey: SupabaseConfig.anonKey,
     );
-  }
 
-  runApp(const KosFinderApp());
+    runApp(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<KosProvider>(
+            create: (_) => KosProvider(repository: KosRepository()),
+          ),
+        ],
+        child: const KosFinderApp(isConfigured: true),
+      ),
+    );
+  } else {
+    runApp(const KosFinderApp());
+  }
 }
 
 class KosFinderApp extends StatelessWidget {
-  const KosFinderApp({super.key});
+  const KosFinderApp({
+    super.key,
+    this.isConfigured,
+  });
+
+  final bool? isConfigured;
 
   @override
   Widget build(BuildContext context) {
+    final configured = isConfigured ?? SupabaseConfig.isValid;
+
     return MaterialApp(
       title: 'KosFinder',
       debugShowCheckedModeBanner: false,
@@ -31,7 +53,7 @@ class KosFinderApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const ConfigurationScreen(),
+      home: configured ? const KosListScreen() : const ConfigurationScreen(),
     );
   }
 }
