@@ -5,6 +5,7 @@ import '../models/kos.dart';
 import '../providers/auth_provider.dart';
 import '../providers/kos_provider.dart';
 import 'auth_screen.dart';
+import 'kos_form_screen.dart';
 
 /// Halaman pengelolaan daftar kos milik pemilik yang sedang login.
 class OwnerKosListScreen extends StatefulWidget {
@@ -61,17 +62,19 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
       return;
     }
 
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => KosFormScreen(ownerId: ownerId),
+      ),
+    );
     if (!mounted) {
       return;
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Form tambah kos akan tersedia pada langkah berikutnya.'),
-      ),
-    );
+    await _refreshOwnerKos();
   }
 
   Future<void> _handleEditPressed(Kos kos) async {
+    final ownerId = _currentUserId() ?? kos.ownerId;
     if (widget.onEditKos != null) {
       await widget.onEditKos!(context, kos);
       if (!mounted) {
@@ -81,16 +84,18 @@ class _OwnerKosListScreenState extends State<OwnerKosListScreen> {
       return;
     }
 
-    if (!mounted) {
-      return;
-    }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Form ubah "${kos.namaKos}" akan tersedia pada langkah berikutnya.',
+    await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => KosFormScreen(
+          ownerId: ownerId,
+          initialKos: kos,
         ),
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    await _refreshOwnerKos();
   }
 
   Future<void> _handleDeletePressed(Kos kos) async {
