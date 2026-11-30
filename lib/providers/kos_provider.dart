@@ -4,7 +4,7 @@ import '../models/kos.dart';
 import '../repositories/kos_repository.dart';
 
 /// Provider untuk mengelola daftar, pencarian/filter, detail kos publik,
-/// serta daftar kos milik pemilik aktif.
+/// serta operasi baca/tambah kos milik pemilik aktif.
 class KosProvider extends ChangeNotifier {
   KosProvider({KosRepository? repository}) : _repository = repository;
 
@@ -199,6 +199,10 @@ class KosProvider extends ChangeNotifier {
   String? _ownerErrorMessage;
   String? _activeOwnerId;
 
+  // State penyimpanan saat menambah kos baru.
+  bool _isSubmittingKos = false;
+  String? _submitErrorMessage;
+
   List<Kos> get ownerKosList => _ownerKosList;
   bool get isLoadingOwnerKos => _isLoadingOwnerKos;
   String? get ownerErrorMessage => _ownerErrorMessage;
@@ -207,6 +211,17 @@ class KosProvider extends ChangeNotifier {
       !_isLoadingOwnerKos &&
       _ownerErrorMessage == null &&
       _ownerKosList.isEmpty;
+  bool get isSubmittingKos => _isSubmittingKos;
+  String? get submitErrorMessage => _submitErrorMessage;
+  bool get hasSubmitError => !_isSubmittingKos && _submitErrorMessage != null;
+
+  /// Menghapus pesan error penyimpanan kos bila ada.
+  void clearSubmitError() {
+    if (_submitErrorMessage != null) {
+      _submitErrorMessage = null;
+      notifyListeners();
+    }
+  }
 
   /// Memuat daftar kos milik pemilik berdasarkan [ownerId].
   Future<void> loadOwnerKos(String? ownerId) async {
@@ -253,12 +268,56 @@ class KosProvider extends ChangeNotifier {
     }
   }
 
+  /// Menambahkan data kos baru milik pemilik dan memperbarui state daftar.
+  Future<bool> addKos(Kos kos) async {
+    if (_isSubmittingKos) {
+      return false;
+    }
+
+    _isSubmittingKos = true;
+    _submitErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final createdKos = await _effectiveRepository.addKos(kos);
+
+      if (_activeOwnerId == null || _activeOwnerId == createdKos.ownerId) {
+        _activeOwnerId = createdKos.ownerId;
+        _ownerKosList = <Kos>[
+          createdKos,
+          ..._ownerKosList.where((item) => item.id != createdKos.id),
+        ];
+        _ownerErrorMessage = null;
+      }
+
+      if (_allKosList.isNotEmpty) {
+        _allKosList = <Kos>[
+          createdKos,
+          ..._allKosList.where((item) => item.id != createdKos.id),
+        ];
+        _applyFilters();
+      }
+
+      return true;
+    } on KosRepositoryException catch (error) {
+      _submitErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _submitErrorMessage = 'Terjadi kesalahan saat menyimpan data kos.';
+      return false;
+    } finally {
+      _isSubmittingKos = false;
+      notifyListeners();
+    }
+  }
+
   /// Membersihkan state daftar kos pemilik (misalnya saat logout).
   void clearOwnerKos() {
     _activeOwnerId = null;
     _ownerKosList = const [];
     _ownerErrorMessage = null;
     _isLoadingOwnerKos = false;
+    _submitErrorMessage = null;
     notifyListeners();
   }
 }

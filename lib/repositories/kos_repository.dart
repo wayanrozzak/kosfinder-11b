@@ -7,6 +7,7 @@ import '../models/kos.dart';
 
 /// Kategori error repository agar error jaringan terpisah dari error lainnya.
 enum KosErrorType {
+  validation,
   network,
   server,
   dataFormat,
@@ -27,7 +28,7 @@ class KosRepositoryException implements Exception {
   String toString() => 'KosRepositoryException($type): $message';
 }
 
-/// Repository untuk membaca data kos publik dan milik pemilik dari `public.kos`.
+/// Repository untuk membaca dan menambah data kos di `public.kos`.
 class KosRepository {
   KosRepository({this._client});
 
@@ -67,6 +68,111 @@ class KosRepository {
     } catch (error) {
       throw _mapException(error);
     }
+  }
+
+  /// Menambahkan data kos baru milik pemilik ke Supabase dan mengembalikan hasilnya.
+  Future<Kos> addKos(Kos kos) async {
+    final payload = _buildInsertPayload(kos);
+
+    try {
+      final inserted = await _supabase
+          .from('kos')
+          .insert(payload)
+          .select()
+          .maybeSingle();
+
+      if (inserted != null) {
+        return Kos.fromMap(inserted);
+      }
+
+      return Kos(
+        id: kos.id,
+        ownerId: kos.ownerId.trim(),
+        namaKos: kos.namaKos.trim(),
+        area: kos.area.trim(),
+        alamat: kos.alamat.trim(),
+        hargaPerBulan: kos.hargaPerBulan,
+        jumlahKamar: kos.jumlahKamar,
+        fasilitas: List<String>.unmodifiable(
+          kos.fasilitas.map((item) => item.trim()).where((item) => item.isNotEmpty),
+        ),
+        tipeKos: kos.tipeKos.trim(),
+        kontakPemilik: kos.kontakPemilik.trim(),
+        deskripsi: kos.deskripsi.trim(),
+        createdAt: kos.createdAt,
+        updatedAt: kos.updatedAt,
+      );
+    } catch (error) {
+      throw _mapException(error);
+    }
+  }
+
+  Map<String, dynamic> _buildInsertPayload(Kos kos) {
+    final ownerId = kos.ownerId.trim();
+    final namaKos = kos.namaKos.trim();
+    final area = kos.area.trim();
+    final alamat = kos.alamat.trim();
+    final tipeKos = kos.tipeKos.trim();
+    final kontakPemilik = kos.kontakPemilik.trim();
+    final deskripsi = kos.deskripsi.trim();
+    final fasilitas = kos.fasilitas
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+
+    if (ownerId.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Sesi pemilik tidak valid. Silakan masuk kembali.',
+      );
+    }
+
+    if (namaKos.isEmpty || area.isEmpty || alamat.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Nama kos, area, dan alamat wajib diisi.',
+      );
+    }
+
+    if (kos.hargaPerBulan <= 0) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Harga per bulan harus lebih dari 0.',
+      );
+    }
+
+    if (kos.jumlahKamar < 0) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Jumlah kamar tidak boleh kurang dari 0.',
+      );
+    }
+
+    if (tipeKos.isEmpty || kontakPemilik.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Tipe kos dan kontak pemilik wajib diisi.',
+      );
+    }
+
+    final payload = <String, dynamic>{
+      'owner_id': ownerId,
+      'nama_kos': namaKos,
+      'area': area,
+      'alamat': alamat,
+      'harga_per_bulan': kos.hargaPerBulan,
+      'jumlah_kamar': kos.jumlahKamar,
+      'fasilitas': fasilitas,
+      'tipe_kos': tipeKos,
+      'kontak_pemilik': kontakPemilik,
+      'deskripsi': deskripsi,
+    };
+
+    if (kos.id.trim().isNotEmpty) {
+      payload['id'] = kos.id.trim();
+    }
+
+    return payload;
   }
 
   /// Memfilter daftar [items] berdasarkan kata kunci nama/area, harga, dan fasilitas.
@@ -155,7 +261,7 @@ class KosRepository {
     if (error is PostgrestException) {
       return const KosRepositoryException(
         type: KosErrorType.server,
-        message: 'Gagal mengambil data kos dari server. Silakan coba lagi.',
+        message: 'Gagal memproses data kos di server. Silakan coba lagi.',
       );
     }
 
@@ -168,7 +274,7 @@ class KosRepository {
 
     return const KosRepositoryException(
       type: KosErrorType.unknown,
-      message: 'Terjadi kesalahan saat memuat data kos.',
+      message: 'Terjadi kesalahan saat memproses data kos.',
     );
   }
 
