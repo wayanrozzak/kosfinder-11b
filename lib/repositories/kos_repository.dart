@@ -29,7 +29,7 @@ class KosRepositoryException implements Exception {
   String toString() => 'KosRepositoryException($type): $message';
 }
 
-/// Repository untuk membaca, menambah, dan mengubah data kos di `public.kos`.
+/// Repository untuk membaca, menambah, mengubah, dan menghapus data kos di `public.kos`.
 class KosRepository {
   KosRepository({this._client});
 
@@ -124,6 +124,47 @@ class KosRepository {
         type: KosErrorType.permissionDenied,
         message: permissionDeniedMessage,
       );
+    } catch (error) {
+      throw _mapException(error);
+    }
+  }
+
+  /// Menghapus data kos milik pemilik berdasarkan [kosId] dan [ownerId].
+  Future<void> deleteKos({
+    required String kosId,
+    required String ownerId,
+  }) async {
+    final normalizedKosId = kosId.trim();
+    final normalizedOwnerId = ownerId.trim();
+
+    if (normalizedKosId.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'ID kos tidak valid untuk dihapus.',
+      );
+    }
+
+    if (normalizedOwnerId.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'Sesi pemilik tidak valid. Silakan masuk kembali.',
+      );
+    }
+
+    try {
+      final deleted = await _supabase
+          .from('kos')
+          .delete()
+          .eq('id', normalizedKosId)
+          .eq('owner_id', normalizedOwnerId)
+          .select('id');
+
+      if (deleted.isEmpty) {
+        throw const KosRepositoryException(
+          type: KosErrorType.permissionDenied,
+          message: permissionDeniedMessage,
+        );
+      }
     } catch (error) {
       throw _mapException(error);
     }
