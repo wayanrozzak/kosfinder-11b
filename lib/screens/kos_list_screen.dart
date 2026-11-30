@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
+import '../providers/auth_provider.dart';
 import '../providers/kos_provider.dart';
 import 'about_screen.dart';
+import 'auth_screen.dart';
 import 'kos_detail_screen.dart';
 
 /// Halaman utama daftar kos publik yang dapat diakses tanpa login.
@@ -46,6 +48,14 @@ class _KosListScreenState extends State<KosListScreen> {
     );
   }
 
+  void _openOwnerMenu() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const AuthScreen(),
+      ),
+    );
+  }
+
   void _openDetail(Kos kos) {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -71,12 +81,29 @@ class _KosListScreenState extends State<KosListScreen> {
     provider.resetFilters();
   }
 
+  bool _isOwnerAuthenticated(BuildContext context) {
+    try {
+      return context.watch<AuthProvider>().isAuthenticated;
+    } on ProviderNotFoundException {
+      return false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isAuthenticated = _isOwnerAuthenticated(context);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('KosFinder'),
         actions: [
+          IconButton(
+            tooltip: isAuthenticated ? 'Akun Pemilik' : 'Menu Pemilik',
+            icon: Icon(
+              isAuthenticated ? Icons.manage_accounts : Icons.person_outline,
+            ),
+            onPressed: _openOwnerMenu,
+          ),
           IconButton(
             tooltip: 'Tentang Aplikasi',
             icon: const Icon(Icons.info_outline),
