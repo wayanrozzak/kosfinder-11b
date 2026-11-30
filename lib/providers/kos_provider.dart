@@ -33,12 +33,14 @@ class KosProvider extends ChangeNotifier {
   String? _filterValidationError;
 
   List<Kos> get kosList => _kosList;
+  bool get hasSourceData => _allKosList.isNotEmpty;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String get searchQuery => _searchQuery;
   int? get minHarga => _minHarga;
   int? get maxHarga => _maxHarga;
-  Set<String> get selectedFacilities => Set<String>.unmodifiable(_selectedFacilities);
+  Set<String> get selectedFacilities =>
+      Set<String>.unmodifiable(_selectedFacilities);
   String? get filterValidationError => _filterValidationError;
   bool get hasFilterValidationError => _filterValidationError != null;
   bool get isEmpty =>

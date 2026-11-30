@@ -1,5 +1,5 @@
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/kos.dart';
@@ -16,6 +16,10 @@ class KosListScreen extends StatefulWidget {
 }
 
 class _KosListScreenState extends State<KosListScreen> {
+  final TextEditingController _searchController = TextEditingController();
+  final TextEditingController _minHargaController = TextEditingController();
+  final TextEditingController _maxHargaController = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -24,6 +28,14 @@ class _KosListScreenState extends State<KosListScreen> {
         context.read<KosProvider>().loadKosList();
       }
     });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _minHargaController.dispose();
+    _maxHargaController.dispose();
+    super.dispose();
   }
 
   void _openAbout() {
@@ -40,6 +52,23 @@ class _KosListScreenState extends State<KosListScreen> {
         builder: (_) => KosDetailScreen(kosId: kos.id),
       ),
     );
+  }
+
+  void _applyPriceInputs(KosProvider provider) {
+    final minText = _minHargaController.text.trim();
+    final maxText = _maxHargaController.text.trim();
+
+    final minVal = minText.isEmpty ? null : int.tryParse(minText);
+    final maxVal = maxText.isEmpty ? null : int.tryParse(maxText);
+
+    provider.setPriceFilter(minHarga: minVal, maxHarga: maxVal);
+  }
+
+  void _resetAllFilters(KosProvider provider) {
+    _searchController.clear();
+    _minHargaController.clear();
+    _maxHargaController.clear();
+    provider.resetFilters();
   }
 
   @override
@@ -91,44 +120,156 @@ class _KosListScreenState extends State<KosListScreen> {
             );
           }
 
-          if (provider.kosList.isEmpty) {
-            return RefreshIndicator(
-              onRefresh: provider.loadKosList,
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    child: SizedBox(
-                      height: constraints.maxHeight,
-                      child: const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(24),
-                          child: Text(
-                            'Belum ada data kos tersedia',
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            );
-          }
-
           return RefreshIndicator(
             onRefresh: provider.loadKosList,
-            child: ListView.separated(
+            child: ListView(
               padding: const EdgeInsets.all(16),
-              itemCount: provider.kosList.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                final kos = provider.kosList[index];
-                return _KosCard(
-                  kos: kos,
-                  onTap: () => _openDetail(kos),
-                );
-              },
+              children: [
+                TextField(
+                  controller: _searchController,
+                  onChanged: provider.setSearchQuery,
+                  decoration: InputDecoration(
+                    labelText: 'Cari nama kos atau area',
+                    hintText: 'Contoh: Singaraja atau Melati',
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: _searchController.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Hapus pencarian',
+                            icon: const Icon(Icons.clear),
+                            onPressed: () {
+                              _searchController.clear();
+                              provider.setSearchQuery('');
+                            },
+                          ),
+                    border: const OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'Filter Harga & Fasilitas',
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            ),
+                            TextButton(
+                              onPressed: () => _resetAllFilters(provider),
+                              child: const Text('Reset'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _minHargaController,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                onChanged: (_) => _applyPriceInputs(provider),
+                                decoration: const InputDecoration(
+                                  labelText: 'Harga Min (Rp)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: TextField(
+                                controller: _maxHargaController,
+                                keyboardType: TextInputType.number,
+                                inputFormatters: [
+                                  FilteringTextInputFormatter.digitsOnly,
+                                ],
+                                onChanged: (_) => _applyPriceInputs(provider),
+                                decoration: const InputDecoration(
+                                  labelText: 'Harga Maks (Rp)',
+                                  border: OutlineInputBorder(),
+                                  isDense: true,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        if (provider.filterValidationError != null) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            provider.filterValidationError!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: KosProvider.availableFacilities.map((
+                            facility,
+                          ) {
+                            final selected = provider.selectedFacilities
+                                .contains(facility);
+                            return FilterChip(
+                              label: Text(facility),
+                              selected: selected,
+                              onSelected: (_) =>
+                                  provider.toggleFacility(facility),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                if (provider.hasFilterValidationError)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 24),
+                    child: Center(
+                      child: Text(
+                        'Perbaiki rentang harga untuk melihat daftar kos.',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else if (provider.kosList.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 32),
+                    child: Center(
+                      child: Text(
+                        provider.hasSourceData
+                            ? 'Kos tidak ditemukan'
+                            : 'Belum ada data kos tersedia',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  )
+                else
+                  ...List.generate(provider.kosList.length, (index) {
+                    final kos = provider.kosList[index];
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index == provider.kosList.length - 1 ? 0 : 12,
+                      ),
+                      child: _KosCard(
+                        kos: kos,
+                        onTap: () => _openDetail(kos),
+                      ),
+                    );
+                  }),
+              ],
             ),
           );
         },
