@@ -49,6 +49,59 @@ class KosRepository {
     }
   }
 
+  /// Memfilter daftar [items] berdasarkan kata kunci nama/area, harga, dan fasilitas.
+  List<Kos> filterKosList(
+    List<Kos> items, {
+    String searchQuery = '',
+    int? minHarga,
+    int? maxHarga,
+    Set<String> selectedFacilities = const <String>{},
+  }) {
+    if (minHarga != null && maxHarga != null && minHarga > maxHarga) {
+      throw ArgumentError(
+        'Harga minimum ($minHarga) tidak boleh lebih besar dari harga maksimum ($maxHarga).',
+      );
+    }
+
+    final normalizedQuery = searchQuery.trim().toLowerCase();
+    final normalizedFacilities = selectedFacilities
+        .map((facility) => facility.trim().toLowerCase())
+        .where((facility) => facility.isNotEmpty)
+        .toSet();
+
+    return items.where((kos) {
+      if (normalizedQuery.isNotEmpty) {
+        final matchesNama = kos.namaKos.toLowerCase().contains(normalizedQuery);
+        final matchesArea = kos.area.toLowerCase().contains(normalizedQuery);
+        if (!matchesNama && !matchesArea) {
+          return false;
+        }
+      }
+
+      if (minHarga != null && kos.hargaPerBulan < minHarga) {
+        return false;
+      }
+
+      if (maxHarga != null && kos.hargaPerBulan > maxHarga) {
+        return false;
+      }
+
+      if (normalizedFacilities.isNotEmpty) {
+        final kosFacilities = kos.fasilitas
+            .map((facility) => facility.trim().toLowerCase())
+            .toSet();
+        final hasAllSelected = normalizedFacilities.every(
+          kosFacilities.contains,
+        );
+        if (!hasAllSelected) {
+          return false;
+        }
+      }
+
+      return true;
+    }).toList();
+  }
+
   /// Mengambil detail satu kos berdasarkan [id], atau `null` jika tidak ditemukan.
   Future<Kos?> fetchKosById(String id) async {
     try {
