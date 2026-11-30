@@ -1,10 +1,11 @@
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'config/supabase_config.dart';
+import 'providers/auth_provider.dart';
 import 'providers/kos_provider.dart';
+import 'repositories/auth_repository.dart';
 import 'repositories/kos_repository.dart';
 import 'screens/kos_list_screen.dart';
 
@@ -17,9 +18,15 @@ Future<void> main() async {
       publishableKey: SupabaseConfig.anonKey,
     );
 
+    final authProvider = AuthProvider(repository: AuthRepository())
+      ..syncCurrentSession();
+
     runApp(
       MultiProvider(
         providers: [
+          ChangeNotifierProvider<AuthProvider>.value(
+            value: authProvider,
+          ),
           ChangeNotifierProvider<KosProvider>(
             create: (_) => KosProvider(repository: KosRepository()),
           ),
