@@ -27,7 +27,7 @@ class KosRepositoryException implements Exception {
   String toString() => 'KosRepositoryException($type): $message';
 }
 
-/// Repository untuk membaca data kos publik dari tabel `public.kos`.
+/// Repository untuk membaca data kos publik dan milik pemilik dari `public.kos`.
 class KosRepository {
   KosRepository({this._client});
 
@@ -41,6 +41,26 @@ class KosRepository {
       final response = await _supabase
           .from('kos')
           .select()
+          .order('created_at', ascending: false);
+
+      return response.map<Kos>(Kos.fromMap).toList();
+    } catch (error) {
+      throw _mapException(error);
+    }
+  }
+
+  /// Mengambil daftar kos milik pemilik berdasarkan [ownerId] (terbaru lebih dulu).
+  Future<List<Kos>> fetchOwnerKos(String ownerId) async {
+    final normalizedOwnerId = ownerId.trim();
+    if (normalizedOwnerId.isEmpty) {
+      return const [];
+    }
+
+    try {
+      final response = await _supabase
+          .from('kos')
+          .select()
+          .eq('owner_id', normalizedOwnerId)
           .order('created_at', ascending: false);
 
       return response.map<Kos>(Kos.fromMap).toList();

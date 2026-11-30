@@ -3,7 +3,8 @@ import 'package:flutter/foundation.dart';
 import '../models/kos.dart';
 import '../repositories/kos_repository.dart';
 
-/// Provider untuk mengelola daftar, pencarian/filter, dan detail kos publik.
+/// Provider untuk mengelola daftar, pencarian/filter, detail kos publik,
+/// serta daftar kos milik pemilik aktif.
 class KosProvider extends ChangeNotifier {
   KosProvider({KosRepository? repository}) : _repository = repository;
 
@@ -190,5 +191,74 @@ class KosProvider extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  // State daftar kos milik pemilik aktif, terpisah dari daftar publik.
+  List<Kos> _ownerKosList = const [];
+  bool _isLoadingOwnerKos = false;
+  String? _ownerErrorMessage;
+  String? _activeOwnerId;
+
+  List<Kos> get ownerKosList => _ownerKosList;
+  bool get isLoadingOwnerKos => _isLoadingOwnerKos;
+  String? get ownerErrorMessage => _ownerErrorMessage;
+  bool get hasOwnerError => !_isLoadingOwnerKos && _ownerErrorMessage != null;
+  bool get isOwnerListEmpty =>
+      !_isLoadingOwnerKos &&
+      _ownerErrorMessage == null &&
+      _ownerKosList.isEmpty;
+
+  /// Memuat daftar kos milik pemilik berdasarkan [ownerId].
+  Future<void> loadOwnerKos(String? ownerId) async {
+    final normalizedOwnerId = ownerId?.trim() ?? '';
+    if (normalizedOwnerId.isEmpty) {
+      _activeOwnerId = null;
+      _ownerKosList = const [];
+      _ownerErrorMessage = null;
+      _isLoadingOwnerKos = false;
+      notifyListeners();
+      return;
+    }
+
+    if (_isLoadingOwnerKos && _activeOwnerId == normalizedOwnerId) {
+      return;
+    }
+
+    _activeOwnerId = normalizedOwnerId;
+    _isLoadingOwnerKos = true;
+    _ownerErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final items = await _effectiveRepository.fetchOwnerKos(normalizedOwnerId);
+      if (_activeOwnerId != normalizedOwnerId) {
+        return;
+      }
+      _ownerKosList = items;
+    } on KosRepositoryException catch (error) {
+      if (_activeOwnerId == normalizedOwnerId) {
+        _ownerErrorMessage = error.message;
+        _ownerKosList = const [];
+      }
+    } catch (_) {
+      if (_activeOwnerId == normalizedOwnerId) {
+        _ownerErrorMessage = 'Terjadi kesalahan saat memuat data kos Anda.';
+        _ownerKosList = const [];
+      }
+    } finally {
+      if (_activeOwnerId == normalizedOwnerId) {
+        _isLoadingOwnerKos = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Membersihkan state daftar kos pemilik (misalnya saat logout).
+  void clearOwnerKos() {
+    _activeOwnerId = null;
+    _ownerKosList = const [];
+    _ownerErrorMessage = null;
+    _isLoadingOwnerKos = false;
+    notifyListeners();
   }
 }
