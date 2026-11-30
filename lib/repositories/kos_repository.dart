@@ -5,9 +5,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/kos.dart';
 
-/// Kategori error repository agar error jaringan terpisah dari error lainnya.
+/// Kategori error repository agar error jaringan dan izin RLS terpisah dari error lainnya.
 enum KosErrorType {
   validation,
+  permissionDenied,
   network,
   server,
   dataFormat,
@@ -28,9 +29,12 @@ class KosRepositoryException implements Exception {
   String toString() => 'KosRepositoryException($type): $message';
 }
 
-/// Repository untuk membaca dan menambah data kos di `public.kos`.
+/// Repository untuk membaca, menambah, dan mengubah data kos di `public.kos`.
 class KosRepository {
   KosRepository({this._client});
+
+  static const String permissionDeniedMessage =
+      'Anda tidak memiliki izin untuk melakukan tindakan ini';
 
   final SupabaseClient? _client;
 
@@ -85,29 +89,77 @@ class KosRepository {
         return Kos.fromMap(inserted);
       }
 
-      return Kos(
-        id: kos.id,
-        ownerId: kos.ownerId.trim(),
-        namaKos: kos.namaKos.trim(),
-        area: kos.area.trim(),
-        alamat: kos.alamat.trim(),
-        hargaPerBulan: kos.hargaPerBulan,
-        jumlahKamar: kos.jumlahKamar,
-        fasilitas: List<String>.unmodifiable(
-          kos.fasilitas.map((item) => item.trim()).where((item) => item.isNotEmpty),
-        ),
-        tipeKos: kos.tipeKos.trim(),
-        kontakPemilik: kos.kontakPemilik.trim(),
-        deskripsi: kos.deskripsi.trim(),
-        createdAt: kos.createdAt,
-        updatedAt: kos.updatedAt,
+      return _normalizedKos(kos);
+    } catch (error) {
+      throw _mapException(error);
+    }
+  }
+
+  /// Mengubah data kos milik pemilik berdasarkan `kos.id` dan `kos.ownerId`.
+  Future<Kos> updateKos(Kos kos) async {
+    final id = kos.id.trim();
+    if (id.isEmpty) {
+      throw const KosRepositoryException(
+        type: KosErrorType.validation,
+        message: 'ID kos tidak valid untuk diperbarui.',
+      );
+    }
+
+    final payload = _buildUpdatePayload(kos);
+
+    try {
+      final updated = await _supabase
+          .from('kos')
+          .update(payload)
+          .eq('id', id)
+          .eq('owner_id', kos.ownerId.trim())
+          .select()
+          .maybeSingle();
+
+      if (updated != null) {
+        return Kos.fromMap(updated);
+      }
+
+      throw const KosRepositoryException(
+        type: KosErrorType.permissionDenied,
+        message: permissionDeniedMessage,
       );
     } catch (error) {
       throw _mapException(error);
     }
   }
 
+  Kos _normalizedKos(Kos kos) {
+    return Kos(
+      id: kos.id.trim(),
+      ownerId: kos.ownerId.trim(),
+      namaKos: kos.namaKos.trim(),
+      area: kos.area.trim(),
+      alamat: kos.alamat.trim(),
+      hargaPerBulan: kos.hargaPerBulan,
+      jumlahKamar: kos.jumlahKamar,
+      fasilitas: List<String>.unmodifiable(
+        kos.fasilitas
+            .map((item) => item.trim())
+            .where((item) => item.isNotEmpty),
+      ),
+      tipeKos: kos.tipeKos.trim(),
+      kontakPemilik: kos.kontakPemilik.trim(),
+      deskripsi: kos.deskripsi.trim(),
+      createdAt: kos.createdAt,
+      updatedAt: kos.updatedAt,
+    );
+  }
+
   Map<String, dynamic> _buildInsertPayload(Kos kos) {
+    final payload = _buildUpdatePayload(kos);
+    if (kos.id.trim().isNotEmpty) {
+      payload['id'] = kos.id.trim();
+    }
+    return payload;
+  }
+
+  Map<String, dynamic> _buildUpdatePayload(Kos kos) {
     final ownerId = kos.ownerId.trim();
     final namaKos = kos.namaKos.trim();
     final area = kos.area.trim();
@@ -155,7 +207,7 @@ class KosRepository {
       );
     }
 
-    final payload = <String, dynamic>{
+    return <String, dynamic>{
       'owner_id': ownerId,
       'nama_kos': namaKos,
       'area': area,
@@ -167,12 +219,6 @@ class KosRepository {
       'kontak_pemilik': kontakPemilik,
       'deskripsi': deskripsi,
     };
-
-    if (kos.id.trim().isNotEmpty) {
-      payload['id'] = kos.id.trim();
-    }
-
-    return payload;
   }
 
   /// Memfilter daftar [items] berdasarkan kata kunci nama/area, harga, dan fasilitas.
@@ -259,6 +305,12 @@ class KosRepository {
     }
 
     if (error is PostgrestException) {
+      if (_isRlsPermissionError(error)) {
+        return const KosRepositoryException(
+          type: KosErrorType.permissionDenied,
+          message: permissionDeniedMessage,
+        );
+      }
       return const KosRepositoryException(
         type: KosErrorType.server,
         message: 'Gagal memproses data kos di server. Silakan coba lagi.',
@@ -276,6 +328,19 @@ class KosRepository {
       type: KosErrorType.unknown,
       message: 'Terjadi kesalahan saat memproses data kos.',
     );
+  }
+
+  bool _isRlsPermissionError(PostgrestException error) {
+    final code = error.code?.trim().toUpperCase() ?? '';
+    final message = error.message.toLowerCase();
+    final details = (error.details ?? '').toString().toLowerCase();
+    final combined = '$message $details';
+
+    return code == '42501' ||
+        code == 'PGRST301' ||
+        combined.contains('row-level security') ||
+        combined.contains('permission denied') ||
+        combined.contains('policy');
   }
 
   bool _isNetworkError(Object error) {

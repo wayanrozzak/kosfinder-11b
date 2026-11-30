@@ -4,7 +4,7 @@ import '../models/kos.dart';
 import '../repositories/kos_repository.dart';
 
 /// Provider untuk mengelola daftar, pencarian/filter, detail kos publik,
-/// serta operasi baca/tambah kos milik pemilik aktif.
+/// serta operasi baca/tambah/ubah kos milik pemilik aktif.
 class KosProvider extends ChangeNotifier {
   KosProvider({KosRepository? repository}) : _repository = repository;
 
@@ -199,7 +199,7 @@ class KosProvider extends ChangeNotifier {
   String? _ownerErrorMessage;
   String? _activeOwnerId;
 
-  // State penyimpanan saat menambah kos baru.
+  // State penyimpanan saat menambah atau mengubah kos.
   bool _isSubmittingKos = false;
   String? _submitErrorMessage;
 
@@ -304,6 +304,52 @@ class KosProvider extends ChangeNotifier {
       return false;
     } catch (_) {
       _submitErrorMessage = 'Terjadi kesalahan saat menyimpan data kos.';
+      return false;
+    } finally {
+      _isSubmittingKos = false;
+      notifyListeners();
+    }
+  }
+
+  /// Mengubah data kos milik pemilik dan menyinkronkan state daftar pemilik,
+  /// daftar publik, serta detail kos bila sedang ditampilkan.
+  Future<bool> updateKos(Kos kos) async {
+    if (_isSubmittingKos) {
+      return false;
+    }
+
+    _isSubmittingKos = true;
+    _submitErrorMessage = null;
+    notifyListeners();
+
+    try {
+      final updatedKos = await _effectiveRepository.updateKos(kos);
+
+      if (_ownerKosList.any((item) => item.id == updatedKos.id)) {
+        _ownerKosList = _ownerKosList
+            .map((item) => item.id == updatedKos.id ? updatedKos : item)
+            .toList();
+      } else if (_activeOwnerId == updatedKos.ownerId) {
+        _ownerKosList = <Kos>[updatedKos, ..._ownerKosList];
+      }
+
+      if (_allKosList.any((item) => item.id == updatedKos.id)) {
+        _allKosList = _allKosList
+            .map((item) => item.id == updatedKos.id ? updatedKos : item)
+            .toList();
+        _applyFilters();
+      }
+
+      if (_kosDetail?.id == updatedKos.id) {
+        _kosDetail = updatedKos;
+      }
+
+      return true;
+    } on KosRepositoryException catch (error) {
+      _submitErrorMessage = error.message;
+      return false;
+    } catch (_) {
+      _submitErrorMessage = 'Terjadi kesalahan saat memperbarui data kos.';
       return false;
     } finally {
       _isSubmittingKos = false;
