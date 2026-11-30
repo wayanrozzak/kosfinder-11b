@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../providers/auth_provider.dart';
+import '../providers/kos_provider.dart';
 
 /// Halaman autentikasi (login, register, dan logout) untuk pemilik kos.
 class AuthScreen extends StatefulWidget {
@@ -46,6 +47,12 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _handleLogout(AuthProvider authProvider) async {
+    try {
+      context.read<KosProvider>().clearOwnerKos();
+    } on ProviderNotFoundException {
+      // Abaikan jika KosProvider tidak terpasang di test terisolasi.
+    }
+
     final success = await authProvider.logout();
     if (!mounted || !success) {
       return;

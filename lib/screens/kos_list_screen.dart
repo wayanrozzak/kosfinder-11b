@@ -8,6 +8,7 @@ import '../providers/kos_provider.dart';
 import 'about_screen.dart';
 import 'auth_screen.dart';
 import 'kos_detail_screen.dart';
+import 'owner_kos_list_screen.dart';
 
 /// Halaman utama daftar kos publik yang dapat diakses tanpa login.
 class KosListScreen extends StatefulWidget {
@@ -49,9 +50,12 @@ class _KosListScreenState extends State<KosListScreen> {
   }
 
   void _openOwnerMenu() {
+    final isAuthenticated = _isOwnerAuthenticated(context, listen: false);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => const AuthScreen(),
+        builder: (_) => isAuthenticated
+            ? const OwnerKosListScreen()
+            : const AuthScreen(),
       ),
     );
   }
@@ -81,9 +85,12 @@ class _KosListScreenState extends State<KosListScreen> {
     provider.resetFilters();
   }
 
-  bool _isOwnerAuthenticated(BuildContext context) {
+  bool _isOwnerAuthenticated(BuildContext context, {bool listen = true}) {
     try {
-      return context.watch<AuthProvider>().isAuthenticated;
+      final authProvider = listen
+          ? context.watch<AuthProvider>()
+          : context.read<AuthProvider>();
+      return authProvider.isAuthenticated;
     } on ProviderNotFoundException {
       return false;
     }
